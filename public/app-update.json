@@ -1,0 +1,1 @@
+{"apkUrl":"https://habitency.vercel.app/habitency.apk","notes":"Bump versionCode/versionName here AND in android/app/build.gradle (and src/lib/appUpdate.ts CURRENT_VERSION_CODE) every time a new APK is built and copied to public/habitency.apk. Installed apps prompt to update only when this versionCode is higher than theirs.","versionCode":5,"versionName":"3.0.0"}

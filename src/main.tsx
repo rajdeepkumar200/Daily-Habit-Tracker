@@ -20,7 +20,19 @@ try {
   const isCapacitorNative = typeof window !== 'undefined' &&
     (window as any).Capacitor?.isNativePlatform?.() === true;
   if (!isCapacitorNative) {
-    registerSW({ immediate: true });
+    // registerType is "autoUpdate"; still wire onNeedRefresh explicitly so a
+    // newly deployed build reloads open tabs/PWA instead of serving the
+    // stale precache until every tab is closed. Also poll hourly.
+    const updateSW = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        void updateSW(true);
+      },
+      onRegisteredSW(_swUrl, registration) {
+        if (!registration) return;
+        setInterval(() => void registration.update(), 60 * 60 * 1000);
+      },
+    });
   }
 } catch {
   // If SW registration fails, the app should still load.

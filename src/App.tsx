@@ -78,6 +78,12 @@ const App = () => {
         .catch((error) => {
           console.error('Failed to initialize GoogleAuth:', error);
         });
+
+      // The APK bundles the web build, so check the live site for a newer
+      // APK and offer the in-app update (see src/lib/appUpdate.ts).
+      import('@/lib/appUpdate')
+        .then(({ checkForAndroidUpdate }) => checkForAndroidUpdate())
+        .catch((error) => console.warn('Update check unavailable:', error));
     }
   }, []);
 

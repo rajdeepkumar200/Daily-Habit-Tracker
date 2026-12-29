@@ -6,7 +6,14 @@ function AndroidApkDownloadButton() {
     const updateUrl = new URL(`${import.meta.env.BASE_URL}app-update.json`, window.location.origin);
     updateUrl.searchParams.set('ts', String(Date.now()));
     fetch(updateUrl.toString(), { cache: 'no-store' })
-      .then(res => res.json())
+      .then(res => {
+        // A missing manifest falls back to index.html on the SPA host;
+        // only accept a real JSON response.
+        if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) {
+          throw new Error(`app-update.json unavailable (HTTP ${res.status})`);
+        }
+        return res.json();
+      })
       .then(data => {
         if (data.apkUrl) {
           setApkUrl(data.apkUrl);
@@ -616,8 +623,10 @@ const Auth = () => {
         {/* Android APK download (public, no separate page) */}
         {isAndroid && !Capacitor.isNativePlatform() && <AndroidApkDownloadButton />}
 
-        {/* Google Sign In - only show on initial screens (hidden on Android due to WebView limitations) */}
-        {!Capacitor.isNativePlatform() && (mode === 'otp-request' || mode === 'login' || mode === 'signup') && (
+        {/* Google Sign In - web uses Firebase popup, Android uses the native
+            GoogleAuth plugin (see AuthContext.signInWithGoogle). It must stay
+            visible on native too, otherwise Android has no Google option. */}
+        {(mode === 'otp-request' || mode === 'login' || mode === 'signup') && (
           <>
             <Button
               onClick={handleGoogleSignIn}

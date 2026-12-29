@@ -123,23 +123,57 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (Capacitor.isNativePlatform()) {
         const { GoogleAuth } = await import('@codetrix-studio/capacitor-google-auth');
         const googleUser = await GoogleAuth.signIn();
-        const credential = GoogleAuthProvider.credential(googleUser.authentication.idToken);
+        const idToken = googleUser?.authentication?.idToken;
+        if (!idToken) {
+          throw new Error(
+            'Google sign-in returned no ID token. This usually means the ' +
+            'Android app signing SHA-1 is not registered in Firebase, or ' +
+            'android/app/google-services.json is missing (see FIX_CHECKLIST.md).'
+          );
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
         await signInWithCredential(auth, credential);
       } else {
-        // Use browser popup for web
-        await signInWithPopup(auth, provider);
+        // Browser popup for web; fall back to redirect when the popup is
+        // blocked (common in installed PWAs / strict browser settings).
+        // getRedirectResult() in the effect above completes the flow.
+        try {
+          await signInWithPopup(auth, provider);
+        } catch (popupError: any) {
+          if (
+            popupError?.code === 'auth/popup-blocked' ||
+            popupError?.code === 'auth/operation-not-supported-in-this-environment'
+          ) {
+            await signInWithRedirect(auth, provider);
+          } else {
+            throw popupError;
+          }
+        }
       }
       return { error: null };
     } catch (error: any) {
       console.error('Google Sign-In error:', error);
-      if (Capacitor.isNativePlatform()) {
-        alert('Google Sign-In Error: ' + (error?.message || JSON.stringify(error)));
+      // Surface an actionable message (the Auth page shows it as a toast)
+      // instead of a raw Firebase string or a blocking alert().
+      const code: string | undefined = error?.code;
+      let message: string = error?.message || 'Google sign-in failed.';
+      if (code === 'auth/unauthorized-domain') {
+        message =
+          `This domain (${window.location.hostname}) is not authorized for ` +
+          'Google sign-in. Add it in Firebase Console > Authentication > ' +
+          'Settings > Authorized domains, then try again.';
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        message = 'Google sign-in was cancelled before it finished.';
+      } else if (code === 'auth/network-request-failed') {
+        message = 'Network error during Google sign-in. Check your connection and try again.';
+      } else if (Capacitor.isNativePlatform()) {
+        message =
+          `${message} If this keeps happening on Android, the app signing ` +
+          'SHA-1 likely is not registered in Firebase or google-services.json ' +
+          'is missing (see FIX_CHECKLIST.md).';
       }
-      if (error.code === 'auth/unauthorized-domain') {
-        console.error('DOMAIN ERROR: You must add this domain to Firebase Console > Authentication > Settings > Authorized Domains:', window.location.origin);
-        alert(`Calculated Origin: ${window.location.origin}\n\nPlease add this domain to Firebase Console Authorized Domains.`);
-      }
-      return { error: error as Error };
+      const friendly = new Error(code ? `${message} (${code})` : message);
+      return { error: friendly };
     }
   };
 
