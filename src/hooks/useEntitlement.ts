@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { AuthUser } from '@/contexts/AuthContext';
+import { getFirebaseDb, isFirebaseConfigured } from '@/integrations/firebase/client';
 
 const FIRST_RUN_KEY = 'habitex_firstRunAt';
 const PAID_KEY = 'habitex_isPaid';
@@ -43,13 +45,13 @@ function getOrInitFirstRunAt(): number {
   return now;
 }
 
-function readIsPaid(): boolean {
-  return localStorage.getItem(PAID_KEY) === '1';
-}
-
+// Premium is granted ONLY by the server-written Firestore doc
+// users/{uid}/settings/entitlement (client read-only in firestore.rules).
+// The legacy localStorage flag is a display cache and grants nothing.
 export function markAsPaid(): void {
   localStorage.setItem(PAID_KEY, '1');
   localStorage.setItem(PAID_AT_KEY, String(Date.now()));
+  window.dispatchEvent(new Event('entitlement-updated'));
 }
 
 export function resetEntitlement(): void {
@@ -60,6 +62,23 @@ export function resetEntitlement(): void {
 
 export function useEntitlement(user: AuthUser | null = null): EntitlementState {
   const [tick, setTick] = useState(0);
+  const [serverPaid, setServerPaid] = useState(false);
+
+  // Subscribe to the server-granted entitlement doc for the signed-in user.
+  useEffect(() => {
+    setServerPaid(false);
+    if (!user?.id || !isFirebaseConfigured()) return;
+    try {
+      const ref = doc(getFirebaseDb(), 'users', user.id, 'settings', 'entitlement');
+      return onSnapshot(
+        ref,
+        (snap) => setServerPaid(snap.exists() && snap.data()?.paid === true),
+        () => setServerPaid(false)
+      );
+    } catch {
+      return undefined;
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     // Keep trial countdown reasonably fresh (once per minute).
@@ -83,7 +102,9 @@ export function useEntitlement(user: AuthUser | null = null): EntitlementState {
     const isWhitelisted = user?.email === 'rajdeepkumar200@gmail.com';
 
     // User is considered paid if they have paid OR are whitelisted
-    const isPaid = readIsPaid() || isWhitelisted;
+    // Owner whitelist kept client-side so RAJDEEP is never locked out of his
+    // own app; it grants only his own account. Everyone else: server doc.
+    const isPaid = serverPaid || isWhitelisted;
 
     // 🔧 DEV ONLY: Force trial to end for testing (only works in development mode)
     const devForceTrialEnd = import.meta.env.DEV &&
@@ -113,19 +134,6 @@ export function useEntitlement(user: AuthUser | null = null): EntitlementState {
     const msLeft = Math.max(0, trialEndsAt - now);
     const trialDaysLeft = isPaid ? 0 : Math.max(0, Math.ceil(msLeft / DAY_MS));
 
-    // Debug logging (works in production too)
-    console.log('🔐 Entitlement Check:', {
-      email: user?.email,
-      whitelisted: isWhitelisted,
-      isPaid,
-      firstRunAt: new Date(firstRunAt).toISOString(),
-      trialEndsAt: new Date(trialEndsAt).toISOString(),
-      now: new Date(now).toISOString(),
-      isInTrial,
-      isLocked,
-      trialDaysLeft,
-    });
-
     return {
       firstRunAt,
       isPaid,
@@ -133,5 +141,5 @@ export function useEntitlement(user: AuthUser | null = null): EntitlementState {
       isLocked,
       trialDaysLeft,
     };
-  }, [tick, user]);
+  }, [tick, user, serverPaid]);
 }

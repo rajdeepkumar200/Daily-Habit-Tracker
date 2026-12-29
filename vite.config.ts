@@ -64,7 +64,7 @@ export default defineConfig(({ mode }) => ({
         globIgnores: ["**/pwa-*.png"],
         // Prevent the service worker SPA fallback from hijacking APK/JSON requests.
         // Without this, navigating to /habitency.apk can return index.html (looks like the website).
-        navigateFallbackDenylist: [/^\/habitency\.apk$/i, /^\/app-update\.json$/i, /\.apk$/i],
+        navigateFallbackDenylist: [/^\/habitency\.apk$/i, /^\/app-update\.json$/i, /\.apk$/i, /^\/__\/auth\//, /^\/auth\//],
       },
     }),
   ].filter(Boolean),

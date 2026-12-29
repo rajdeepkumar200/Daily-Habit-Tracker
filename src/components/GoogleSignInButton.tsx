@@ -10,22 +10,25 @@ const GoogleSignInButton = () => {
 
   const handleSignIn = async () => {
     setLoading(true);
-    const { error } = await signInWithGoogle();
-    
-    if (error) {
-      toast({
-        title: 'Sign in failed',
-        description: error.message,
-        variant: 'destructive',
-      });
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) {
+        toast({
+          title: 'Sign in failed',
+          description: error.message,
+          variant: 'destructive',
+        });
+      }
+    } finally {
       setLoading(false);
     }
   };
 
   return (
     <Button
+      type="button"
       onClick={handleSignIn}
-      disabled={loading}
+      loading={loading}
       variant="outline"
       className="w-full gap-2 h-11 text-sm font-medium"
     >

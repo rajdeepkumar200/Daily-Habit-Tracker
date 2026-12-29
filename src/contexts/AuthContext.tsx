@@ -37,13 +37,102 @@ interface AuthContextType {
   verifyOtp: (email: string, token: string) => Promise<{ error: Error | null }>;
   resetPassword: (email: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
+  /** Visible notice from a redirect sign-in return (success or failure). */
+  authNotice: { kind: 'error' | 'success'; message: string } | null;
+  clearAuthNotice: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+
+const WEB_CLIENT_ID =
+  '536614179434-rnpenriej85hsq22inquikr3ekgubnh6.apps.googleusercontent.com';
+
+/** Google blocks OAuth inside embedded webviews (error disallowed_useragent). */
+export function isInAppWebView(ua = navigator.userAgent): boolean {
+  return /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Telegram|Line\/|Twitter|Snapchat|LinkedInApp|; wv\)/i.test(ua);
+}
+
+export function isStandalonePwa(): boolean {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    (window.navigator as any).standalone === true
+  );
+}
+
+function isMobileWeb(): boolean {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+/** Map every Firebase / native-plugin failure to a visible, actionable message. */
+export function friendlyGoogleError(error: any): Error {
+  const code: string = String(error?.code ?? '');
+  const raw: string = String(error?.message ?? error ?? 'Google sign-in failed.');
+  const host = window.location.hostname;
+  const native = Capacitor.isNativePlatform();
+  let message: string;
+  switch (code) {
+    case 'auth/unauthorized-domain':
+      message = `This domain (${host}) is not authorized for Google sign-in. Add it in Firebase Console > Authentication > Settings > Authorized domains, then try again.`;
+      break;
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+    case 'auth/redirect-cancelled-by-user':
+      message = 'Google sign-in was cancelled before it finished. Tap Continue with Google and complete the account selection.';
+      break;
+    case 'auth/popup-blocked':
+      message = 'Your browser blocked the Google sign-in popup. Allow popups for this site, or try again — we will switch to a full-page sign-in.';
+      break;
+    case 'auth/operation-not-allowed':
+      message = 'Google sign-in is not enabled for this app. Enable it in Firebase Console > Authentication > Sign-in method > Google.';
+      break;
+    case 'auth/operation-not-supported-in-this-environment':
+    case 'auth/web-storage-unsupported':
+      message = 'Google sign-in is not supported in this browser view. Open habitency.vercel.app in Chrome and sign in there.';
+      break;
+    case 'auth/account-exists-with-different-credential':
+      message = 'An account already exists with this email using a different sign-in method. Sign in with email/password instead.';
+      break;
+    case 'auth/user-disabled':
+      message = 'This account has been disabled. Contact support if this is a mistake.';
+      break;
+    case 'auth/too-many-requests':
+      message = 'Too many sign-in attempts. Wait a few minutes and try again.';
+      break;
+    case 'auth/network-request-failed':
+      message = 'Network error during Google sign-in. Check your connection and try again.';
+      break;
+    case 'auth/internal-error':
+      message = 'Google sign-in hit an internal error. This often happens in in-app browsers — open habitency.vercel.app in Chrome and try again.';
+      break;
+    case 'auth/auth-domain-config-required':
+    case 'auth/invalid-api-key':
+    case 'auth/app-not-authorized':
+      message = 'Google sign-in is misconfigured for this app (Firebase config). Please report this error code.';
+      break;
+    default:
+      // Native Google Sign-In status codes surface inside the message.
+      if (/\b10\b|DEVELOPER_ERROR/i.test(raw)) {
+        message = 'Google sign-in is misconfigured on Android (developer error 10): the app signing SHA-1 or google-services.json does not match Firebase. See FIX_CHECKLIST.md.';
+      } else if (/12501|SIGN_IN_CANCELLED/i.test(raw)) {
+        message = 'Google sign-in was cancelled before it finished.';
+      } else if (/12500|SIGN_IN_FAILED/i.test(raw)) {
+        message = 'Google sign-in failed on Android (12500). Usually the signing SHA-1 is not registered in Firebase or google-services.json is missing. See FIX_CHECKLIST.md.';
+      } else if (/\b7\b|NETWORK_ERROR/i.test(raw)) {
+        message = 'Network error during Google sign-in. Check your connection and try again.';
+      } else if (native) {
+        message = `${raw} If this keeps happening on Android, the app signing SHA-1 likely is not registered in Firebase or google-services.json is missing (see FIX_CHECKLIST.md).`;
+      } else {
+        message = raw;
+      }
+  }
+  return new Error(code ? `${message} (${code})` : message);
+}
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authNotice, setAuthNotice] = useState<{ kind: 'error' | 'success'; message: string } | null>(null);
 
   const user = useMemo<AuthUser | null>(() => {
     if (!firebaseUser) return null;
@@ -61,14 +150,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const auth = getFirebaseAuth();
 
       // Handle redirect result from Google Sign-In (Android)
+      // Completes a redirect sign-in (PWA/mobile). Failures MUST be visible:
+      // previously this only console.error'd, so returning users landed back
+      // on the auth page with no explanation — a silent failure.
       getRedirectResult(auth)
         .then((result) => {
-          if (result) {
-            console.log('Redirect sign-in successful:', result.user);
+          if (result?.user) {
+            setAuthNotice({ kind: 'success', message: 'Signed in with Google.' });
           }
         })
         .catch((error) => {
           console.error('Redirect sign-in error:', error);
+          setAuthNotice({ kind: 'error', message: friendlyGoogleError(error).message });
         });
 
       // Listener for auth state changes
@@ -113,15 +206,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       const auth = getFirebaseAuth();
       const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
 
-      // Force account selection prompt
-      provider.setCustomParameters({
-        prompt: 'select_account'
-      });
-
-      // Use native plugin for Android (initialized in App.tsx)
       if (Capacitor.isNativePlatform()) {
         const { GoogleAuth } = await import('@codetrix-studio/capacitor-google-auth');
+        // Initialize here too: App.tsx init is async and its failure was
+        // silent, so a fast tap (or failed init) made signIn() fail opaquely.
+        GoogleAuth.initialize({
+          clientId: WEB_CLIENT_ID,
+          scopes: ['profile', 'email'],
+          grantOfflineAccess: true,
+        });
         const googleUser = await GoogleAuth.signIn();
         const idToken = googleUser?.authentication?.idToken;
         if (!idToken) {
@@ -131,12 +226,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             'android/app/google-services.json is missing (see FIX_CHECKLIST.md).'
           );
         }
-        const credential = GoogleAuthProvider.credential(idToken);
-        await signInWithCredential(auth, credential);
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      } else if (isInAppWebView()) {
+        // Google refuses OAuth in embedded webviews; attempting it fails
+        // with a cryptic page. Tell the user exactly what to do instead.
+        return {
+          error: new Error(
+            'Google sign-in does not work inside this in-app browser. ' +
+            'Open habitency.vercel.app in Chrome (tap ⋮ > Open in Chrome / ' +
+            'browser), then tap Continue with Google there.'
+          ),
+        };
+      } else if (isStandalonePwa() || isMobileWeb()) {
+        // Popups are unreliable in installed PWAs and mobile browsers
+        // (blocked, or open a separate browser that never returns).
+        // Full-page redirect returns to this URL; getRedirectResult()
+        // above completes it and now surfaces any error visibly.
+        await signInWithRedirect(auth, provider);
       } else {
-        // Browser popup for web; fall back to redirect when the popup is
-        // blocked (common in installed PWAs / strict browser settings).
-        // getRedirectResult() in the effect above completes the flow.
         try {
           await signInWithPopup(auth, provider);
         } catch (popupError: any) {
@@ -153,27 +260,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       return { error: null };
     } catch (error: any) {
       console.error('Google Sign-In error:', error);
-      // Surface an actionable message (the Auth page shows it as a toast)
-      // instead of a raw Firebase string or a blocking alert().
-      const code: string | undefined = error?.code;
-      let message: string = error?.message || 'Google sign-in failed.';
-      if (code === 'auth/unauthorized-domain') {
-        message =
-          `This domain (${window.location.hostname}) is not authorized for ` +
-          'Google sign-in. Add it in Firebase Console > Authentication > ' +
-          'Settings > Authorized domains, then try again.';
-      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        message = 'Google sign-in was cancelled before it finished.';
-      } else if (code === 'auth/network-request-failed') {
-        message = 'Network error during Google sign-in. Check your connection and try again.';
-      } else if (Capacitor.isNativePlatform()) {
-        message =
-          `${message} If this keeps happening on Android, the app signing ` +
-          'SHA-1 likely is not registered in Firebase or google-services.json ' +
-          'is missing (see FIX_CHECKLIST.md).';
-      }
-      const friendly = new Error(code ? `${message} (${code})` : message);
-      return { error: friendly };
+      return { error: friendlyGoogleError(error) };
     }
   };
 
@@ -253,7 +340,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       signInWithOtp,
       verifyOtp,
       resetPassword,
-      signOut
+      signOut,
+      authNotice,
+      clearAuthNotice: () => setAuthNotice(null),
     }}>
       {children}
     </AuthContext.Provider>

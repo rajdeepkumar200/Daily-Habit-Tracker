@@ -63,7 +63,7 @@ const Auth = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const cooldownRef = useRef<NodeJS.Timeout | null>(null);
 
-  const { user, signInWithGoogle, signInWithEmail, signUpWithEmail, signInWithOtp, resetPassword } = useAuth();
+  const { user, authNotice, clearAuthNotice, signInWithGoogle, signInWithEmail, signUpWithEmail, signInWithOtp, resetPassword } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -373,15 +373,37 @@ const Auth = () => {
     }
   };
 
+  // Surface redirect sign-in results (PWA/mobile return) — previously silent.
+  useEffect(() => {
+    if (!authNotice) return;
+    toast({
+      title: authNotice.kind === 'success' ? 'Signed in' : 'Sign in failed',
+      description: authNotice.message,
+      variant: authNotice.kind === 'success' ? 'default' : 'destructive',
+    });
+    clearAuthNotice();
+  }, [authNotice, clearAuthNotice, toast]);
+
   const handleGoogleSignIn = async () => {
     setLoading(true);
-    const { error } = await signInWithGoogle();
-    if (error) {
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) {
+        toast({
+          title: 'Sign in failed',
+          description: error.message,
+          variant: 'destructive',
+        });
+      }
+    } catch (e) {
       toast({
         title: 'Sign in failed',
-        description: error.message,
+        description: (e as Error).message || 'Google sign-in failed.',
         variant: 'destructive',
       });
+    } finally {
+      // Always reset: on success the user-state effect navigates away, and
+      // on redirect the page leaves — a stuck spinner must never remain.
       setLoading(false);
     }
   };
@@ -407,7 +429,7 @@ const Auth = () => {
         )}
       </div>
 
-      <Button type="submit" className="w-full h-11" disabled={loading}>
+      <Button type="submit" className="w-full h-11" loading={loading}>
         {loading ? 'Sending link...' : 'Send sign-in link'}
       </Button>
 
@@ -476,7 +498,7 @@ const Auth = () => {
         )}
       </div>
 
-      <Button type="submit" className="w-full h-11" disabled={loading}>
+      <Button type="submit" className="w-full h-11" loading={loading}>
         {loading ? 'Please wait...' : (mode === 'login' ? 'Sign in' : 'Create account')}
       </Button>
     </form>
@@ -503,7 +525,7 @@ const Auth = () => {
         )}
       </div>
 
-      <Button type="submit" className="w-full h-11" disabled={loading}>
+      <Button type="submit" className="w-full h-11" loading={loading}>
         {loading ? 'Sending link...' : 'Send reset link'}
       </Button>
 
@@ -556,7 +578,7 @@ const Auth = () => {
         )}
       </div>
 
-      <Button type="submit" className="w-full h-11" disabled={loading}>
+      <Button type="submit" className="w-full h-11" loading={loading}>
         {loading ? 'Updating...' : 'Set new password'}
       </Button>
     </form>
@@ -629,6 +651,7 @@ const Auth = () => {
         {(mode === 'otp-request' || mode === 'login' || mode === 'signup') && (
           <>
             <Button
+              type="button"
               onClick={handleGoogleSignIn}
               disabled={loading}
               variant="outline"

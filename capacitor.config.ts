@@ -14,6 +14,9 @@ const config: CapacitorConfig = {
   plugins: {
     GoogleAuth: {
       scopes: ['profile', 'email'],
+      // Android plugin reads server_client_id from strings.xml; serverClientId
+      // here is the same web client ID, required to receive an ID token.
+      serverClientId: '536614179434-rnpenriej85hsq22inquikr3ekgubnh6.apps.googleusercontent.com',
       clientId: '536614179434-rnpenriej85hsq22inquikr3ekgubnh6.apps.googleusercontent.com',
     }
   }

@@ -616,7 +616,7 @@ const MonthlyHabitCalendar = ({
 
                 return (
                   <HabitRowWrapper key={habit.id} habitIndex={habitIndex} habitName={habit.name}>
-                    <div key={habit.id} className="flex h-[36px] border-b border-border/20">
+                    <div key={habit.id} className="row-enter flex h-[36px] border-b border-border/20" style={{ animationDelay: `${Math.min(habitIndex, 12) * 35}ms` }}>
                       {monthDays.map((day, idx) => {
                         const dayOfWeek = getDay(day);
                         const dayIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1;

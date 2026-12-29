@@ -10,6 +10,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from './ui/button';
 import { useEntitlement, markAsPaid } from '../hooks/useEntitlement';
 import { useAuth } from '../contexts/AuthContext';
+import { getFirebaseAuth } from '../integrations/firebase/client';
 import { Settings, LogOut, Mail } from 'lucide-react';
 import {
   DropdownMenu,
@@ -48,10 +49,13 @@ export function PaywallPage() {
     try {
       setIsVerifying(true);
 
+      const idToken = await getFirebaseAuth().currentUser?.getIdToken();
+      if (!idToken) throw new Error('Not signed in');
       const response = await fetch('/api/verify-payment', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify(paymentData),
       });
@@ -74,8 +78,9 @@ export function PaywallPage() {
     }
   };
 
-  // Razorpay payment handler
-  const openRazorpay = () => {
+  // Razorpay payment handler: server creates the order (fixed amount,
+  // bound to uid); client only opens checkout with the returned order_id.
+  const openRazorpay = async () => {
     if (!scriptLoaded || !window.Razorpay) {
       alert('Razorpay is not loaded yet. Please try again in a moment.');
       return;
@@ -85,11 +90,38 @@ export function PaywallPage() {
       alert('Payment configuration is not set up. Please contact support.');
       return;
     }
+    if (!user) {
+      alert('Please sign in first so premium can be attached to your account.');
+      navigate('/auth');
+      return;
+    }
+
+    let order: { order_id: string; amount: number; currency: string };
+    try {
+      setIsVerifying(true);
+      const idToken = await getFirebaseAuth().currentUser?.getIdToken();
+      if (!idToken) throw new Error('Not signed in');
+      const res = await fetch('/api/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Order failed');
+      order = json;
+    } catch (error) {
+      console.error('Create order failed:', error);
+      alert('Could not start payment. Please try again.');
+      return;
+    } finally {
+      setIsVerifying(false);
+    }
 
     const options = {
       key: razorpayKey,
-      amount: 25000, // 250 INR in paise
-      currency: 'INR',
+      order_id: order.order_id,
+      amount: order.amount,
+      currency: order.currency,
       name: 'TruelyTech',
       description: 'Premium Subscription',
       image: '/truelytech-logo.svg',

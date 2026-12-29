@@ -2,17 +2,106 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return request.auth != null && request.auth.uid == userId;
     }
 
-    // Per-user data isolation
-    match /users/{userId}/{document=**} {
-      allow read, write: if isOwner(userId);
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(data, key, max) {
+      return !(key in data) || data[key] == null || str(data[key], max);
     }
+
+    // Habits: exact shape written by useDataSync.saveHabits
+    match /users/{userId}/habits/{habitId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(
+             ['name','icon','completedWeeks','activeDays','category','weeklyGoal','hidden','sortOrder','updatedAt'])
+        && str(request.resource.data.name, 200)
+        && optStr(request.resource.data, 'icon', 32)
+        && optStr(request.resource.data, 'category', 100)
+        && request.resource.data.completedWeeks is map
+        && request.resource.data.completedWeeks.size() <= 300
+        && request.resource.data.activeDays is list
+        && request.resource.data.activeDays.size() <= 7
+        && request.resource.data.hidden is bool
+        && request.resource.data.sortOrder is number
+        && request.resource.data.updatedAt is number;
+    }
+
+    match /users/{userId}/schedule_items/{itemId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['time','task','emoji','completed','updatedAt'])
+        && str(request.resource.data.time, 16)
+        && str(request.resource.data.task, 500)
+        && optStr(request.resource.data, 'emoji', 32)
+        && request.resource.data.completed is bool
+        && request.resource.data.updatedAt is number;
+    }
+
+    match /users/{userId}/reminders/{reminderId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['day','time','name','emoji','completed','updatedAt'])
+        && str(request.resource.data.day, 16)
+        && str(request.resource.data.time, 16)
+        && str(request.resource.data.name, 500)
+        && optStr(request.resource.data, 'emoji', 32)
+        && request.resource.data.completed is bool
+        && request.resource.data.updatedAt is number;
+    }
+
+    match /users/{userId}/journal_entries/{dateKey} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['content','updatedAt'])
+        && str(request.resource.data.content, 50000)
+        && request.resource.data.updatedAt is number;
+    }
+
+    // Settings: entitlement is server-granted (Admin/service account only,
+    // which bypasses rules) and client READ-ONLY. trialStart is create-only
+    // so the trial cannot be reset by editing it.
+    match /users/{userId}/settings/entitlement {
+      allow read: if isOwner(userId);
+      allow write: if false;
+    }
+
+    match /users/{userId}/settings/trialStart {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['firstRunAt'])
+        && request.resource.data.firstRunAt is number;
+      allow update, delete: if false;
+    }
+
+    match /users/{userId}/settings/notificationPreferences {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(
+             ['enabled','reminderTime','habitCompletions','dailyReminder','scheduleReminders',
+              'customReminders','eyeBlinkReminders','waterIntakeReminders','waterIntakeInterval',
+              'soundEnabled','alarmTone'])
+        && request.resource.data.size() <= 11;
+    }
+
+    // Any other settings doc: owner-only, small, and never 'entitlement'
+    // (already matched above with write denied; rules are OR-ed, so this
+    // catch-all must exclude it explicitly).
+    match /users/{userId}/settings/{docId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && docId != 'entitlement' && docId != 'trialStart'
+        && request.resource.data.size() <= 20;
+      allow delete: if isOwner(userId) && docId != 'entitlement' && docId != 'trialStart';
+    }
+
+    // Consumed-payment records: server-only (service account bypasses rules).
+    match /payments/{paymentId} {
+      allow read, write: if false;
+    }
+
+    // Everything else: denied by default.
   }
 }

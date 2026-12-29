@@ -57,9 +57,9 @@ const ThemeToggle = () => {
       aria-label="Toggle theme"
     >
       {isDark ? (
-        <Sun className="w-5 h-5 text-accent transition-all duration-500 group-hover:rotate-180 group-hover:scale-110 drop-shadow-md" />
+        <Sun key="sun" className="icon-swap-in w-5 h-5 text-accent transition-all duration-500 group-hover:rotate-180 group-hover:scale-110 drop-shadow-md" />
       ) : (
-        <Moon className="w-5 h-5 text-primary transition-all duration-500 group-hover:rotate-[20deg] group-hover:scale-110 drop-shadow-md" />
+        <Moon key="moon" className="icon-swap-in w-5 h-5 text-primary transition-all duration-500 group-hover:rotate-[20deg] group-hover:scale-110 drop-shadow-md" />
       )}
     </button>
   );

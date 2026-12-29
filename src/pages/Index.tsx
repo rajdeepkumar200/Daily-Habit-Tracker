@@ -784,7 +784,7 @@ const Index = () => {
   if (!user) return <Navigate to="/auth" replace />;
 
   return (
-    <div className="min-h-screen bg-background pb-safe pt-safe px-safe">
+    <div className="min-h-screen bg-background">
       <MotivationModal onDismiss={() => setMotivationDismissed(true)} />
 
       <PaywallDialog
@@ -804,7 +804,7 @@ const Index = () => {
       />
 
       {/* Top Controls */}
-      <div className="fixed top-0 right-0 z-50 pt-safe pr-safe p-4 flex items-center gap-2">
+      <div className="fixed top-0 right-0 z-50 pt-safe-4 pr-safe-4 pb-4 pl-4 flex items-center gap-2">
         <Button
           id="journal-btn"
           variant="outline"
@@ -931,9 +931,9 @@ const Index = () => {
             </div>
 
             {/* Mobile: Stats (streaks) - right after habits */}
-            {/* <div className="lg:hidden">
+            <div className="lg:hidden">
               <HabitStatistics habits={visibleHabits} />
-            </div> */}
+            </div>
 
             {/* Mobile: Reminders */}
             <div className="lg:hidden">
@@ -1055,6 +1055,7 @@ const Index = () => {
                   <WeeklyReportCards habits={visibleHabits} />
                 )}
               </div>
+              <HabitStatistics habits={visibleHabits} />
               {entitlement.isLocked ? (
                 <div className="bg-popover rounded-2xl border border-border/50 p-4 shadow-sm space-y-3">
                   <div>

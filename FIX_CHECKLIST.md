@@ -69,3 +69,25 @@ Live site: https://habitency.vercel.app (found in AndroidManifest deep link)
   error code in the toast, which will pin it down.
 - Whether Vercel env vars are set (item 4) — decides if web auth is a
   domain issue or a missing-config issue.
+
+## Google sign-in robustness (30 Dec 2026, local, not committed)
+Code-side causes fixed:
+- Redirect-return errors were console-only (silent failure) → now shown as a toast via `authNotice` in AuthContext/Auth.
+- Loading spinner could stick after Google tap → always reset in `finally` (Auth page + GoogleSignInButton); buttons are `type="button"`.
+- Installed PWA / mobile web now use full-page redirect directly (popups unreliable there); desktop keeps popup with redirect fallback on popup-blocked.
+- In-app browsers (Instagram/WhatsApp/Facebook/etc. webviews): Google blocks OAuth there — app now detects and tells the user to open habitency.vercel.app in Chrome instead of failing silently.
+- Every Firebase + native plugin error code mapped to a visible actionable message (incl. Android DEVELOPER_ERROR 10 / 12500 / 12501).
+- Native: GoogleAuth.initialize() also called in the sign-in path (App.tsx init was async + silent on failure); capacitor.config.ts now sets `serverClientId` (web client ID, same as strings.xml `server_client_id`, already present).
+- Service worker navigate-fallback denylist now excludes `/__/auth/` and `/auth/`.
+- vercel.json: added `/__/auth/:path*` → `https://habitency-fc3fe.firebaseapp.com/__/auth/:path*` rewrite + CSP `frame-src 'self'`. This is INERT until authDomain is switched (below); it enables same-origin auth handler, which fixes third-party-cookie/storage-partitioning breakage of redirect sign-in.
+
+### RAJDEEP's steps to finish Google sign-in
+Web (optional but recommended, after deploying the rewrite):
+1. Deploy, then in Vercel set `VITE_FIREBASE_AUTH_DOMAIN=habitency.vercel.app` (Production) and redeploy. `habitency.vercel.app` is already an authorized domain in Firebase. Test Google sign-in on desktop + phone + installed PWA. If anything breaks, revert the env var to `habitency-fc3fe.firebaseapp.com` and redeploy.
+   - Note: users sign in per-domain; switching authDomain does not delete accounts/data (same Firebase project/UIDs).
+Android (required — cannot be done from the VM, no Android SDK):
+2. Firebase Console → Project settings → Your apps → Android `com.truelytech.habitency` → download `google-services.json` → place at `android/app/google-services.json`. Do NOT hand-write this file: it contains the Android OAuth client ID, which only Firebase knows. (Correct signing SHA-1 `F4:10:99:ED:1A:75:3A:8C:E2:5A:6A:88:D9:E3:42:C6:BF:F5:A5:F1` was added to Firebase 30 Dec 2026.)
+3. Bump together: `android/app/build.gradle` versionCode 5→6 / versionName, `src/lib/appUpdate.ts` CURRENT_VERSION_CODE, `public/app-update.json`.
+4. `npm install && npm run build && npx cap sync android`, open `android/` in Android Studio, Build → Generate APKs (signed with the SAME keystore as the shipped APK — its SHA-1 is the one above; a different keystore = different SHA-1 = sign-in fails again and update install is rejected).
+5. Install the new APK once manually on the phone, test Continue with Google, then copy APK over `public/habitency.apk` for future self-updates.
+Still useful: screenshot/exact error text from his failing attempt (the toast now shows the code).
