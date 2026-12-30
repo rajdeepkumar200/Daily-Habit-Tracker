@@ -630,6 +630,12 @@ const Auth = () => {
           Back to app
         </Button>
 
+        {/* Brand */}
+        <div className="flex flex-col items-center gap-2">
+          <img src="/pwa-192x192.png" alt="Habitency logo" className="h-14 w-14 rounded-2xl" />
+          <span className="font-display text-2xl tracking-wide text-foreground">Habitency</span>
+        </div>
+
         {/* Header */}
         <div className="text-center space-y-2">
           <h1 className="font-display text-3xl text-foreground">
