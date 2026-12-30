@@ -500,7 +500,7 @@ const Index = () => {
     if (user && dataLoaded) {
       // Debounce save to prevent spamming
       const timeoutId = setTimeout(() => {
-        saveHabits(habits);
+        void Promise.resolve(saveHabits(habits)).catch((e) => console.error('Sync failed (saveHabits):', e));
       }, 200);
       return () => clearTimeout(timeoutId);
     }
@@ -510,7 +510,7 @@ const Index = () => {
     localStorage.setItem('schedule', JSON.stringify(schedule));
     if (user && dataLoaded) {
       const timeoutId = setTimeout(() => {
-        saveSchedule(schedule);
+        void Promise.resolve(saveSchedule(schedule)).catch((e) => console.error('Sync failed (saveSchedule):', e));
       }, 200);
       return () => clearTimeout(timeoutId);
     }
@@ -520,7 +520,7 @@ const Index = () => {
     localStorage.setItem('reminders', JSON.stringify(reminders));
     if (user && dataLoaded) {
       const timeoutId = setTimeout(() => {
-        saveReminders(reminders);
+        void Promise.resolve(saveReminders(reminders)).catch((e) => console.error('Sync failed (saveReminders):', e));
       }, 200);
       return () => clearTimeout(timeoutId);
     }
@@ -530,7 +530,7 @@ const Index = () => {
     localStorage.setItem('notificationPrefs', JSON.stringify(notificationPrefs));
     if (user && dataLoaded) {
       const timeoutId = setTimeout(() => {
-        saveSettings(notificationPrefs);
+        void Promise.resolve(saveSettings(notificationPrefs)).catch((e) => console.error('Sync failed (saveSettings):', e));
       }, 200);
       return () => clearTimeout(timeoutId);
     }

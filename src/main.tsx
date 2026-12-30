@@ -38,29 +38,25 @@ try {
   // If SW registration fails, the app should still load.
 }
 
-// Global Error Handler to catch errors that happen outside React
+// Global errors: console + small dismissible toast (textContent only,
+// never innerHTML with error data, never a full-screen overlay).
+function showErrorToast(text: string) {
+  try {
+    const el = document.createElement('div');
+    el.style.cssText = 'position:fixed;bottom:16px;left:16px;right:16px;max-width:480px;margin:0 auto;background:#7f1d1d;color:#fff;padding:12px 16px;border-radius:12px;z-index:9999;font-size:14px;cursor:pointer;';
+    el.textContent = text;
+    el.onclick = () => el.remove();
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 8000);
+  } catch { /* ignore */ }
+}
 window.onerror = function (message, source, lineno, colno, error) {
-  const errorDiv = document.createElement('div');
-  errorDiv.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; color: red; padding: 20px; z-index: 9999; overflow: auto;';
-  errorDiv.innerHTML = `
-    <h3>Global Error</h3>
-    <p>Message: ${message}</p>
-    <p>Source: ${source}:${lineno}:${colno}</p>
-    <pre>${error?.stack || 'No stack trace'}</pre>
-  `;
-  document.body.appendChild(errorDiv);
+  console.error('Global error:', message, source, lineno, colno, error);
+  showErrorToast('Something went wrong. Tap to dismiss, or reload the page.');
   return false;
 };
-
-// Catch unhandled promise rejections
 window.onunhandledrejection = function (event) {
-  const errorDiv = document.createElement('div');
-  errorDiv.style.cssText = 'position: fixed; bottom: 0; left: 0; width: 100%; height: 50%; background: #fff0f0; color: darkred; padding: 20px; z-index: 9999; overflow: auto; border-top: 2px solid red;';
-  errorDiv.innerHTML = `
-    <h3>Unhandled Promise Rejection</h3>
-    <pre>${event.reason?.stack || event.reason || 'Unknown reason'}</pre>
-  `;
-  document.body.appendChild(errorDiv);
+  console.error('Unhandled promise rejection:', event.reason);
 };
 
 try {
@@ -74,5 +70,8 @@ try {
   
 } catch (error) {
   console.error("Failed to render app:", error);
-  document.body.innerHTML = `<div style="color: red; padding: 20px;"><h3>Startup Error</h3><pre>${error}</pre></div>`;
+  const el = document.createElement('div');
+  el.style.cssText = 'color:red;padding:20px;';
+  el.textContent = 'Habitency failed to load. Please reload the page.';
+  document.body.appendChild(el);
 }

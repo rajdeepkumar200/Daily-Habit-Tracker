@@ -28,11 +28,9 @@ const ThemeToggle = () => {
       return () => mq.removeEventListener('change', onChange);
     } catch {
       // Safari/old Chromium
-      // @ts-expect-error legacy
       mq.addListener(onChange);
       return () => {
-        // @ts-expect-error legacy
-        mq.removeListener(onChange);
+          mq.removeListener(onChange);
       };
     }
   }, []);

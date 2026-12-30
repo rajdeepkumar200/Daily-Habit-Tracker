@@ -20,7 +20,16 @@ type FirebaseConfig = {
 export function getFirebaseConfig(): FirebaseConfig {
   return {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+    authDomain: (() => {
+      // Per-host authDomain: Firebase's auth iframe/handler must be
+      // same-site with the page or Brave/partitioning + CSP break the
+      // popup relay (auth/popup-closed-by-user). Each known host proxies
+      // /__/auth/* to Firebase via vercel.json rewrites.
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      if (host === 'www.habitency.online' || host === 'habitency.online') return 'www.habitency.online';
+      if (host === 'habitency.vercel.app') return 'habitency.vercel.app';
+      return import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'habitency-fc3fe.firebaseapp.com';
+    })(),
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
     storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,

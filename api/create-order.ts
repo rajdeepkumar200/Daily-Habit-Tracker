@@ -7,14 +7,15 @@ import {
   PREMIUM_AMOUNT_PAISE,
   PREMIUM_CURRENCY,
   razorpayApi,
+  firestoreConfigured,
   razorpayCreds,
   requireFirebaseUser,
-} from './_payment';
+} from './_payment.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!applyCors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!razorpayCreds()) {
+  if (!razorpayCreds() || !firestoreConfigured()) {
     return res.status(500).json({ success: false, error: 'Payments not configured' });
   }
 

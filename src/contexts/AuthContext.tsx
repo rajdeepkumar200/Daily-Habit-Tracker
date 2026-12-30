@@ -155,6 +155,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // on the auth page with no explanation — a silent failure.
       getRedirectResult(auth)
         .then((result) => {
+          sessionStorage.removeItem('habitency_google_redirect_fallback');
           if (result?.user) {
             setAuthNotice({ kind: 'success', message: 'Signed in with Google.' });
           }
@@ -249,8 +250,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         } catch (popupError: any) {
           if (
             popupError?.code === 'auth/popup-blocked' ||
-            popupError?.code === 'auth/operation-not-supported-in-this-environment'
+            popupError?.code === 'auth/operation-not-supported-in-this-environment' ||
+            // Brave/cross-site partitioning: popup completes at Google but
+            // the result never relays back -> popup-closed-by-user even
+            // though the user did not cancel. Fall back to redirect once.
+            popupError?.code === 'auth/popup-closed-by-user' ||
+            popupError?.code === 'auth/cancelled-popup-request'
           ) {
+            if (sessionStorage.getItem('habitency_google_redirect_fallback')) {
+              throw popupError;
+            }
+            sessionStorage.setItem('habitency_google_redirect_fallback', '1');
             await signInWithRedirect(auth, provider);
           } else {
             throw popupError;
