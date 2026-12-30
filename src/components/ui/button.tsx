@@ -50,8 +50,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         aria-busy={loading || undefined}
         {...props}
       >
-        {loading && !asChild ? <Loader2 className="btn-loading-spinner" aria-hidden="true" /> : null}
-        {children}
+        {asChild ? children : (<>{loading ? <Loader2 className="btn-loading-spinner" aria-hidden="true" /> : null}{children}</>)}
       </Comp>
     );
   },
